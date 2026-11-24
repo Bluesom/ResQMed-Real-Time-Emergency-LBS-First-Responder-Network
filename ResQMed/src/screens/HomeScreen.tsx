@@ -140,6 +140,10 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.statusContainer}>
+        <Button
+          title="Data & Penyimpanan"
+          onPress={() => router.push("/privacy-storage" as never)}
+        />
         {status === "idle" ? (
           <Button title="Aktifkan Lokasi Darurat" onPress={handleStartTracking} />
         ) : null}
@@ -189,7 +193,7 @@ export default function HomeScreen() {
             title="Buka Detail Darurat"
             onPress={() =>
               router.push({
-                pathname: "/emergency-detail",
+                pathname: "/emergency-detail" as never,
                 params: {
                   facilityId: selectedFacility.id,
                 },
