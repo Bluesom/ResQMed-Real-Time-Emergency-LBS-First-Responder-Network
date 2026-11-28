@@ -1,13 +1,16 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Button,
   SafeAreaView,
   StyleSheet,
   Text,
+  TextInput,
+  Image,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 
 import { EmergencyMap } from "../components/EmergencyMap";
 import { useLocationTracking } from "../hooks/useLocationTracking";
@@ -20,6 +23,10 @@ import type {
   EmergencyFacility,
   EmergencyFacilityWithDistance,
 } from "../types/emergency";
+import { listEmergencyMedia, saveEmergencyMedia } from "../services/emergencyMedia";
+import { readSensitiveValue, saveSensitiveValue } from "../services/secureStorage";
+import { useFacilityFeed } from "../hooks/useFacilityFeed";
+import { useFacilitySearch } from "../hooks/useFacilitySearch";
 
 const HOSPITALS: readonly EmergencyFacility[] = [
   {
@@ -63,10 +70,62 @@ const AMBULANCES: readonly EmergencyFacility[] = [
   },
 ];
 
+const LOCAL_FACILITIES: readonly EmergencyFacility[] = [...HOSPITALS, ...AMBULANCES];
+
 export default function HomeScreen() {
   const router = useRouter();
   const [selectedFacility, setSelectedFacility] =
     useState<EmergencyFacilityWithDistance | null>(null);
+  const [medicalNote, setMedicalNote] = useState("");
+  const [storedNote, setStoredNote] = useState<string | null>(null);
+  const [mediaUri, setMediaUri] = useState<string | null>(null);
+  const [milestoneError, setMilestoneError] = useState<string | null>(null);
+  const { facilities: remoteFacilities, status: feedStatus } = useFacilityFeed(LOCAL_FACILITIES);
+  const { query, setQuery, filteredFacilities } = useFacilitySearch(remoteFacilities);
+
+  useEffect(() => {
+    void Promise.resolve()
+      .then(() => listEmergencyMedia())
+      .then((media) => setMediaUri(media.at(-1) ?? null))
+      .catch((error: unknown) => setMilestoneError(
+        error instanceof Error ? error.message : "Lampiran medis gagal dimuat.",
+      ));
+  }, []);
+
+  const handleSaveMedicalNote = useCallback(async () => {
+    try {
+      setMilestoneError(null);
+      await saveSensitiveValue("resqmed.medical-note", medicalNote);
+      setStoredNote(medicalNote);
+    } catch (error) {
+      setMilestoneError(error instanceof Error ? error.message : "Catatan medis gagal disimpan.");
+    }
+  }, [medicalNote]);
+
+  const handleReadMedicalNote = useCallback(async () => {
+    try {
+      setMilestoneError(null);
+      setStoredNote(await readSensitiveValue("resqmed.medical-note"));
+    } catch (error) {
+      setMilestoneError(error instanceof Error ? error.message : "Catatan medis gagal dibaca.");
+    }
+  }, []);
+
+  const handleCaptureMedicalPhoto = useCallback(async () => {
+    try {
+      setMilestoneError(null);
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setMilestoneError("Izin kamera ditolak. Berikan izin kamera untuk melampirkan foto medis.");
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7 });
+      if (result.canceled || !result.assets[0]) return;
+      setMediaUri(await saveEmergencyMedia(result.assets[0].uri));
+    } catch (error) {
+      setMilestoneError(error instanceof Error ? error.message : "Foto medis gagal disimpan.");
+    }
+  }, []);
 
   const {
     status,
@@ -89,9 +148,7 @@ export default function HomeScreen() {
         return [];
       }
 
-      const allFacilities = [...HOSPITALS, ...AMBULANCES];
-
-      return allFacilities
+      return filteredFacilities
         .map((facility) => ({
           ...facility,
           distanceMeters: haversineDistanceMeters(currentLocation, facility),
@@ -101,7 +158,7 @@ export default function HomeScreen() {
             firstFacility.distanceMeters - secondFacility.distanceMeters,
         );
     },
-    [currentLocation],
+    [currentLocation, filteredFacilities],
   );
 
   const nearestFacility = useMemo(() => {
@@ -109,11 +166,8 @@ export default function HomeScreen() {
       return null;
     }
 
-    return findNearestLocation(currentLocation, [
-      ...HOSPITALS,
-      ...AMBULANCES,
-    ]);
-  }, [currentLocation]);
+    return findNearestLocation(currentLocation, filteredFacilities);
+  }, [currentLocation, filteredFacilities]);
 
   const handleFacilityPress = useCallback(
     (facility: EmergencyFacilityWithDistance) => {
@@ -140,10 +194,30 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.statusContainer}>
-        <Button
-          title="Data & Penyimpanan"
-          onPress={() => router.push("/privacy-storage" as never)}
+        <View style={styles.feedStatus}>
+          <Text style={styles.statusText}>
+            Data fasilitas: {feedStatus === "live" ? "Realtime" : feedStatus === "connecting" ? "Menghubungkan…" : "Offline — data lokal"}
+          </Text>
+        </View>
+        <TextInput
+          accessibilityLabel="Cari fasilitas darurat"
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Cari rumah sakit atau ambulans"
+          style={styles.input}
+          returnKeyType="search"
         />
+        {filteredFacilities.length === 0 ? <Text style={styles.statusText}>Fasilitas tidak ditemukan.</Text> : null}
+        <Text style={styles.sectionTitle}>Data medis darurat (tersimpan aman di perangkat)</Text>
+        <TextInput accessibilityLabel="Catatan medis darurat" value={medicalNote} onChangeText={setMedicalNote} placeholder="Alergi atau kondisi penting (opsional)" style={styles.input} />
+        <View style={styles.row}>
+          <Button title="Simpan aman" onPress={() => void handleSaveMedicalNote()} />
+          <Button title="Baca tersimpan" onPress={() => void handleReadMedicalNote()} />
+          <Button title="Foto medis" onPress={() => void handleCaptureMedicalPhoto()} />
+        </View>
+        {storedNote !== null ? <Text style={styles.statusText}>Catatan tersimpan: {storedNote || "(kosong)"}</Text> : null}
+        {mediaUri ? <Image source={{ uri: mediaUri }} style={styles.mediaPreview} accessibilityLabel="Foto medis tersimpan lokal" /> : null}
+        {milestoneError ? <Text accessibilityRole="alert" style={styles.errorText}>{milestoneError}</Text> : null}
         {status === "idle" ? (
           <Button title="Aktifkan Lokasi Darurat" onPress={handleStartTracking} />
         ) : null}
@@ -193,7 +267,7 @@ export default function HomeScreen() {
             title="Buka Detail Darurat"
             onPress={() =>
               router.push({
-                pathname: "/emergency-detail" as never,
+                pathname: "/emergency-detail",
                 params: {
                   facilityId: selectedFacility.id,
                 },
@@ -207,6 +281,10 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  sectionTitle: { fontSize: 14, fontWeight: "700", color: "#0f172a" },
+  input: { borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, padding: 10, backgroundColor: "#fff" },
+  feedStatus: { flexDirection: "row", alignItems: "center" },
+  mediaPreview: { width: 96, height: 96, borderRadius: 8 },
   safeArea: {
     flex: 1,
     backgroundColor: "#f8fafc",

@@ -26,27 +26,6 @@
     "plugins": [
       "expo-router",
       [
-        "expo-secure-store",
-        {
-          "configureAndroidBackup": false,
-          "faceIDPermission": "Izinkan ResQMed menggunakan Face ID untuk membuka data sensitif."
-        }
-      ],
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Izinkan ResQMed mengambil foto bukti kondisi darurat.",
-          "recordAudioAndroid": false
-        }
-      ],
-      [
-        "expo-location",
-        {
-          "locationWhenInUsePermission": "Izinkan ResQMed menggunakan lokasi untuk menemukan rumah sakit dan ambulans terdekat.",
-          "locationAlwaysAndWhenInUsePermission": "Izinkan ResQMed menggunakan lokasi ketika dibutuhkan untuk respons darurat."
-        }
-      ],
-      [
         "expo-splash-screen",
         {
           "backgroundColor": "#208AEF",
@@ -54,7 +33,20 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Izinkan ResQMed mengambil foto medis saat Anda memilih fitur foto.",
+          "photosPermission": "Izinkan ResQMed mengakses foto yang Anda pilih."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true,
+          "faceIDPermission": "Izinkan ResQMed mengakses catatan medis aman."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

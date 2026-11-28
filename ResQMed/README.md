@@ -1,5 +1,33 @@
 # Welcome to your Expo app 👋
 
+## Milestone 3: realtime facilities and offline search
+
+- Facility search uses an RxJS pipeline with `debounceTime(250)`, `distinctUntilChanged`, and `switchMap`; its subscription is cleaned up when the screen/feed changes.
+- Facility updates use Supabase Postgres Changes. Copy `.env.example` to `.env` and set the Supabase project URL and publishable/anon key. Never commit `.env` or a service-role key.
+- The app listens to the public `facilities` table. Each record contains `id`, `name`, `type` (`hospital` or `ambulance`), `address`, `phone`, `latitude`, and `longitude`.
+- Create the table and enable read-only access for public facility data in the Supabase SQL editor:
+
+  ```sql
+  create table public.facilities (
+    id text primary key,
+    name text not null,
+    type text not null check (type in ('hospital', 'ambulance')),
+    address text not null,
+    phone text not null,
+    latitude double precision not null check (latitude between -90 and 90),
+    longitude double precision not null check (longitude between -180 and 180)
+  );
+  alter table public.facilities enable row level security;
+  grant select on public.facilities to anon, authenticated;
+  create policy "Public can read facility locations" on public.facilities
+    for select to anon, authenticated using (true);
+  alter publication supabase_realtime add table public.facilities;
+  ```
+
+- Do not add public insert/update/delete policies. The anon key is intended for client apps, but access must still be controlled by RLS. Do not store patient or medical-record data in this public table.
+- Without Supabase configuration or while the connection is unavailable, the map uses bundled local facilities and shows an offline status.
+- After changing `.env`, restart Expo with a cleared bundler cache so the public variables are picked up.
+
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
 ## Get started

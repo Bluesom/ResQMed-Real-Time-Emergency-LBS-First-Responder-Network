@@ -59,6 +59,7 @@ export function useLocationTracking(
 
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
   const isMountedRef = useRef<boolean>(true);
+  const isStartingRef = useRef(false);
   const onLocationChangeRef = useRef(onLocationChange);
 
   /**
@@ -70,12 +71,15 @@ export function useLocationTracking(
   }, [onLocationChange]);
 
   const stopTracking = useCallback((): void => {
+    isStartingRef.current = false;
     subscriptionRef.current?.remove();
     subscriptionRef.current = null;
     setStatus("idle");
   }, []);
 
   const requestPermissionAndStart = useCallback(async (): Promise<void> => {
+    if (isStartingRef.current || subscriptionRef.current) return;
+    isStartingRef.current = true;
     try {
       setErrorMessage(null);
       setStatus("requesting_permission");
@@ -83,10 +87,12 @@ export function useLocationTracking(
       const permission = await Location.requestForegroundPermissionsAsync();
 
       if (!isMountedRef.current) {
+        isStartingRef.current = false;
         return;
       }
 
       if (permission.status !== Location.PermissionStatus.GRANTED) {
+        isStartingRef.current = false;
         setStatus("denied");
         setErrorMessage(
           "Izin lokasi ditolak. Aktifkan izin lokasi untuk menampilkan rumah sakit dan ambulans terdekat.",
@@ -130,11 +136,14 @@ export function useLocationTracking(
 
       if (!isMountedRef.current) {
         subscription.remove();
+        isStartingRef.current = false;
         return;
       }
 
       subscriptionRef.current = subscription;
+      isStartingRef.current = false;
     } catch (error) {
+      isStartingRef.current = false;
       if (!isMountedRef.current) {
         return;
       }
@@ -159,6 +168,7 @@ export function useLocationTracking(
       isMountedRef.current = false;
       subscriptionRef.current?.remove();
       subscriptionRef.current = null;
+      isStartingRef.current = false;
     };
   }, []);
 

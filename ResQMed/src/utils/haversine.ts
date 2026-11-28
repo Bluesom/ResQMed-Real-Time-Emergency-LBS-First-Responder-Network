@@ -29,6 +29,12 @@ export function haversineDistanceMeters(
   destination: Coordinates,
   options: HaversineOptions = {},
 ): number {
+  const isValidCoordinate = ({ latitude, longitude }: Coordinates) =>
+    Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
+  if (!isValidCoordinate(origin) || !isValidCoordinate(destination)) {
+    return Number.NaN;
+  }
   const earthRadius = options.earthRadiusMeters ?? DEFAULT_EARTH_RADIUS_METERS;
 
   const latitudeDifference = toRadians(
@@ -47,7 +53,8 @@ export function haversineDistanceMeters(
       Math.cos(destinationLatitude) *
       Math.sin(longitudeDifference / 2) ** 2;
 
-  const centralAngle = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const clampedA = Math.min(1, Math.max(0, a));
+  const centralAngle = 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA));
 
   return earthRadius * centralAngle;
 }
@@ -77,6 +84,8 @@ export function findNearestLocation<T extends Coordinates>(
 
   for (const target of targets) {
     const distanceMeters = haversineDistanceMeters(origin, target);
+
+    if (!Number.isFinite(distanceMeters)) continue;
 
     if (distanceMeters < shortestDistance) {
       shortestDistance = distanceMeters;
