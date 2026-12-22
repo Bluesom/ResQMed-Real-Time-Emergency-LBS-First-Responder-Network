@@ -14,7 +14,12 @@ import { saveEmergencyPhoto, saveEmergencyReport } from "@/services/local-files"
 
 export default function EmergencyDetailScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ facilityId?: string }>();
+  const params = useLocalSearchParams<{
+    facilityId?: string;
+    facilityName?: string;
+    latitude?: string;
+    longitude?: string;
+  }>();
   const cameraRef = useRef<CameraView>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -63,12 +68,14 @@ export default function EmergencyDetailScreen() {
   const saveReport = useCallback(async () => {
     try {
       const createdAt = new Date().toISOString();
+      const latitude = params.latitude ? Number(params.latitude) : null;
+      const longitude = params.longitude ? Number(params.longitude) : null;
       await saveEmergencyReport({
         facilityId: params.facilityId ?? "unknown",
-        facilityName: "Fasilitas Darurat",
+        facilityName: params.facilityName ?? "Fasilitas Darurat",
         note,
-        latitude: null,
-        longitude: null,
+        latitude: Number.isFinite(latitude) ? latitude : null,
+        longitude: Number.isFinite(longitude) ? longitude : null,
         photoUri,
         createdAt,
       });
@@ -78,7 +85,7 @@ export default function EmergencyDetailScreen() {
         error instanceof Error ? error.message : "Gagal menyimpan laporan.",
       );
     }
-  }, [note, params.facilityId, photoUri]);
+  }, [note, params.facilityId, params.facilityName, params.latitude, params.longitude, photoUri]);
 
   if (cameraOpen) {
     return (
@@ -105,7 +112,9 @@ export default function EmergencyDetailScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>Laporkan Kondisi Darurat</Text>
-      <Text style={styles.label}>Fasilitas ID: {params.facilityId ?? "-"}</Text>
+      <Text style={styles.label}>
+        Fasilitas: {params.facilityName ?? params.facilityId ?? "-"}
+      </Text>
       <TextInput
         style={styles.input}
         value={note}
