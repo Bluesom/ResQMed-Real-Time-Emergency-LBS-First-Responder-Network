@@ -22,6 +22,7 @@ import { useFacilityFeed } from "../hooks/useFacilityFeed";
 import { useFacilitySearch } from "../hooks/useFacilitySearch";
 import { useLocationTracking } from "../hooks/useLocationTracking";
 import { listEmergencyMedia, saveEmergencyMedia } from "../services/emergencyMedia";
+import { initializeBackgroundSync } from "../services/backgroundTasks";
 import { readSensitiveValue, saveSensitiveValue } from "../services/secureStorage";
 import type { EmergencyFacility, EmergencyFacilityWithDistance } from "../types/emergency";
 import { findNearestLocation, formatDistance, haversineDistanceMeters } from "../utils/haversine";
@@ -82,8 +83,29 @@ export default function HomeScreen() {
   const [storedNote, setStoredNote] = useState<string | null>(null);
   const [mediaUri, setMediaUri] = useState<string | null>(null);
   const [milestoneError, setMilestoneError] = useState<string | null>(null);
+  const [backgroundSyncStatus, setBackgroundSyncStatus] = useState("Menyiapkan sinkronisasi latar belakang…");
   const { facilities: remoteFacilities, status: feedStatus } = useFacilityFeed(LOCAL_FACILITIES);
   const { query, setQuery, filteredFacilities } = useFacilitySearch(remoteFacilities);
+
+  useEffect(() => {
+    void initializeBackgroundSync()
+      .then((state) => {
+        if (!state.available) {
+          setBackgroundSyncStatus("Sinkronisasi latar belakang tidak tersedia di platform ini.");
+        } else if (!state.registered) {
+          setBackgroundSyncStatus("Sinkronisasi latar belakang dibatasi sistem.");
+        } else {
+          setBackgroundSyncStatus("Sinkronisasi latar belakang aktif.");
+        }
+      })
+      .catch((error: unknown) => {
+        setBackgroundSyncStatus(
+          error instanceof Error
+            ? `Sinkronisasi latar belakang gagal: ${error.message}`
+            : "Sinkronisasi latar belakang gagal.",
+        );
+      });
+  }, []);
 
   useEffect(() => {
     void Promise.resolve()
@@ -181,8 +203,17 @@ export default function HomeScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.header}>
-              <Text style={[styles.title, { fontSize: fontScale > 1.2 ? 22 : 24 }]}>ResQMed</Text>
-              <Text style={styles.subtitle}>Smart Health & Emergency Response System</Text>
+              <View style={styles.headerRow}>
+                <View style={styles.headerText}>
+                  <Text style={[styles.title, { fontSize: fontScale > 1.2 ? 22 : 24 }]}>ResQMed</Text>
+                  <Text style={styles.subtitle}>Smart Health & Emergency Response System</Text>
+                </View>
+                <ActionButton
+                  label="Privasi"
+                  onPress={() => router.push("/privacy-storage")}
+                  containerStyle={styles.privacyButton}
+                />
+              </View>
             </View>
 
             <View style={styles.feedStatus}>
@@ -196,6 +227,7 @@ export default function HomeScreen() {
                   feedStatus === "connecting" ? "Menghubungkan…" : "Offline — data lokal"}
               </Text>
             </View>
+            <Text style={styles.helperText}>{backgroundSyncStatus}</Text>
             {feedStatus === "connecting" ? <FacilitySkeleton /> : null}
 
             <TextInput
@@ -272,7 +304,12 @@ export default function HomeScreen() {
                   label="Buka detail darurat"
                   onPress={() => router.push({
                     pathname: "/emergency-detail",
-                    params: { facilityId: selectedFacility.id },
+                    params: {
+                      facilityId: selectedFacility.id,
+                      facilityName: selectedFacility.name,
+                      latitude: String(selectedFacility.latitude),
+                      longitude: String(selectedFacility.longitude),
+                    },
                   })}
                   variant="primary"
                 />
@@ -300,6 +337,9 @@ const styles = StyleSheet.create({
   controlPanel: { flexShrink: 1, backgroundColor: "#ffffff", borderRadius: 16 },
   controlContent: { gap: 10 },
   header: { gap: 3 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerText: { flex: 1 },
+  privacyButton: { minWidth: 72 },
   title: { fontWeight: "800", color: "#0f172a" },
   subtitle: { fontSize: 13, color: "#64748b" },
   feedStatus: { minHeight: 24, flexDirection: "row", alignItems: "center", gap: 8 },

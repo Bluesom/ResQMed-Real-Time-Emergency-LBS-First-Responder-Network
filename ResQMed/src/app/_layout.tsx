@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import "@/tasks/background";
 
 export default function RootLayout() {
   // Expo Router provides SafeAreaProvider for the navigation tree.
@@ -10,6 +11,14 @@ export default function RootLayout() {
         options={{
           headerShown: false,
         }}
+      />
+      <Stack.Screen
+        name="emergency-detail"
+        options={{ title: "Detail Darurat" }}
+      />
+      <Stack.Screen
+        name="privacy-storage"
+        options={{ title: "Privasi & Penyimpanan" }}
       />
     </Stack>
   );

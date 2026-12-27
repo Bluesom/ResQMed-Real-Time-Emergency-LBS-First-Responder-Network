@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Location from "expo-location";
+import * as TaskManager from "expo-task-manager";
+import { Platform } from "react-native";
 
 import type { Coordinates } from "../utils/haversine";
 import type { LocationTrackingStatus } from "../types/emergency";
+import { LOCATION_TASK_NAME } from "../tasks/background";
 
 export type AdaptiveTrackingProfile = "battery_saver" | "balanced" | "high_accuracy";
 
@@ -74,6 +77,13 @@ export function useLocationTracking(
     isStartingRef.current = false;
     subscriptionRef.current?.remove();
     subscriptionRef.current = null;
+    if (Platform.OS !== "web") {
+      void TaskManager.isTaskRegisteredAsync(LOCATION_TASK_NAME).then((isRegistered) => {
+        if (isRegistered) {
+          void Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
+        }
+      });
+    }
     setStatus("idle");
   }, []);
 
@@ -101,6 +111,23 @@ export function useLocationTracking(
       }
 
       const config = TRACKING_CONFIG[profile];
+
+      if (Platform.OS !== "web") {
+        const taskManagerAvailable = await TaskManager.isAvailableAsync();
+        if (taskManagerAvailable) {
+          const backgroundPermission = await Location.requestBackgroundPermissionsAsync();
+          if (backgroundPermission.status === Location.PermissionStatus.GRANTED) {
+            const isRegistered = await TaskManager.isTaskRegisteredAsync(LOCATION_TASK_NAME);
+            if (!isRegistered) {
+              await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
+                accuracy: config.accuracy,
+                distanceInterval: config.distanceInterval,
+                showsBackgroundLocationIndicator: true,
+              });
+            }
+          }
+        }
+      }
 
     const subscription = await Location.watchPositionAsync(
         {

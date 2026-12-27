@@ -9,12 +9,6 @@ export default function TabsLayout() {
           title: "ResQMed",
         }}
       />
-      <Tabs.Screen
-      name="explore"
-      options={{
-        title: "Explore",
-        }}
-      />
     </Tabs>
   );
 }
