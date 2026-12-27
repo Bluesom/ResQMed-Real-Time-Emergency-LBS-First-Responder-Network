@@ -1,16 +1,17 @@
 import { memo, useCallback, useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import MapView, {
   Callout,
+  Circle,
   Marker,
+  PROVIDER_GOOGLE,
   type MapPressEvent,
   type Region,
 } from "react-native-maps";
 
+import { DEFAULT_GEOFENCE_RADIUS_METERS } from "../constants/emergency";
+import type { EmergencyFacilityWithDistance } from "../types/emergency";
 import { formatDistance } from "../utils/haversine";
-import type {
-  EmergencyFacilityWithDistance,
-} from "../types/emergency";
 
 export type EmergencyMapProps = {
   userLocation: {
@@ -18,11 +19,10 @@ export type EmergencyMapProps = {
     longitude: number;
   } | null;
   facilities: readonly EmergencyFacilityWithDistance[];
+  geofenceRadiusMeters?: number;
+  activeGeofenceIds?: readonly string[];
   onFacilityPress?: (facility: EmergencyFacilityWithDistance) => void;
-  onMapPress?: (coordinates: {
-    latitude: number;
-    longitude: number;
-  }) => void;
+  onMapPress?: (coordinates: { latitude: number; longitude: number }) => void;
 };
 
 const DEFAULT_REGION: Region = {
@@ -34,9 +34,11 @@ const DEFAULT_REGION: Region = {
 
 const FacilityMarker = memo(function FacilityMarker({
   facility,
+  inGeofence,
   onPress,
 }: {
   facility: EmergencyFacilityWithDistance;
+  inGeofence: boolean;
   onPress: (facility: EmergencyFacilityWithDistance) => void;
 }) {
   const handlePress = useCallback(() => {
@@ -44,6 +46,11 @@ const FacilityMarker = memo(function FacilityMarker({
   }, [facility, onPress]);
 
   const isAmbulance = facility.type === "ambulance";
+  const pinColor = inGeofence
+    ? "#059669"
+    : isAmbulance
+      ? "#ef4444"
+      : "#2563eb";
 
   return (
     <Marker
@@ -52,8 +59,8 @@ const FacilityMarker = memo(function FacilityMarker({
         longitude: facility.longitude,
       }}
       title={facility.name}
-      description={`${formatDistance(facility.distanceMeters)} dari lokasi Anda`}
-      pinColor={isAmbulance ? "#ef4444" : "#2563eb"}
+      description={`${formatDistance(facility.distanceMeters)} dari lokasi Anda${inGeofence ? " · Di dalam geofence" : ""}`}
+      pinColor={pinColor}
       onPress={handlePress}
     >
       <Callout>
@@ -62,6 +69,7 @@ const FacilityMarker = memo(function FacilityMarker({
           <Text style={styles.calloutText}>{facility.address}</Text>
           <Text style={styles.calloutDistance}>
             {formatDistance(facility.distanceMeters)}
+            {inGeofence ? " (Area Terdekat)" : ""}
           </Text>
         </View>
       </Callout>
@@ -72,6 +80,8 @@ const FacilityMarker = memo(function FacilityMarker({
 function EmergencyMapBase({
   userLocation,
   facilities,
+  geofenceRadiusMeters = DEFAULT_GEOFENCE_RADIUS_METERS,
+  activeGeofenceIds = [],
   onFacilityPress,
   onMapPress,
 }: EmergencyMapProps) {
@@ -85,19 +95,11 @@ function EmergencyMapBase({
   const handleMapPress = useCallback(
     (event: MapPressEvent) => {
       const { latitude, longitude } = event.nativeEvent.coordinate;
-
-      onMapPress?.({
-        latitude,
-        longitude,
-      });
+      onMapPress?.({ latitude, longitude });
     },
     [onMapPress],
   );
 
-  /**
-   * Region awal peta hanya dihitung ulang ketika lokasi pengguna berubah.
-   * Ini menghindari re-render MapView yang tidak perlu.
-   */
   const initialRegion = useMemo<Region>(() => {
     if (!userLocation) {
       return DEFAULT_REGION;
@@ -111,16 +113,22 @@ function EmergencyMapBase({
     };
   }, [userLocation]);
 
+  const activeSet = useMemo(
+    () => new Set(activeGeofenceIds),
+    [activeGeofenceIds],
+  );
+
   const facilityMarkers = useMemo(
     () =>
       facilities.map((facility) => (
         <FacilityMarker
           key={facility.id}
           facility={facility}
+          inGeofence={activeSet.has(facility.id)}
           onPress={handleFacilityPress}
         />
       )),
-    [facilities, handleFacilityPress],
+    [activeSet, facilities, handleFacilityPress],
   );
 
   return (
@@ -128,17 +136,27 @@ function EmergencyMapBase({
       style={styles.map}
       initialRegion={initialRegion}
       showsUserLocation={Boolean(userLocation)}
-      showsMyLocationButton
+      showsMyLocationButton={Platform.OS === "android"}
       onPress={handleMapPress}
-      provider={undefined}
+      // iOS memakai Apple Maps bawaan; Android memakai Google Maps SDK.
+      provider={Platform.OS === "android" ? PROVIDER_GOOGLE : undefined}
     >
       {userLocation ? (
-        <Marker
-          coordinate={userLocation}
-          title="Posisi Anda"
-          description="Lokasi pengguna/korban saat ini"
-          pinColor="#16a34a"
-        />
+        <>
+          <Circle
+            center={userLocation}
+            radius={geofenceRadiusMeters}
+            strokeColor="rgba(15, 118, 110, 0.7)"
+            fillColor="rgba(20, 184, 166, 0.14)"
+            strokeWidth={2}
+          />
+          <Marker
+            coordinate={userLocation}
+            title="Posisi Anda"
+            description="Lokasi pengguna/korban saat ini"
+            pinColor="#16a34a"
+          />
+        </>
       ) : null}
 
       {facilityMarkers}
@@ -146,10 +164,6 @@ function EmergencyMapBase({
   );
 }
 
-/**
- * React.memo mencegah EmergencyMap dirender ulang bila parent
- * melakukan state update yang tidak memengaruhi props peta.
- */
 export const EmergencyMap = memo(EmergencyMapBase);
 
 const styles = StyleSheet.create({

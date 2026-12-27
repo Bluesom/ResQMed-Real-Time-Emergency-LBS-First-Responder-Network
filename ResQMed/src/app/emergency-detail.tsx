@@ -3,6 +3,9 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { useCallback, useRef, useState } from "react";
 import {
   Button,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,10 +13,13 @@ import {
   View,
 } from "react-native";
 
-import { saveEmergencyPhoto, saveEmergencyReport } from "@/services/local-files";
+import { saveEmergencyPhoto, saveEmergencyReport } from "@/services/localFiles";
+import { useResQMedStore } from "@/store/useResQMedStore";
+import { promptOpenSettings } from "@/utils/permissions";
 
 export default function EmergencyDetailScreen() {
   const router = useRouter();
+  const addReport = useResQMedStore((state) => state.addReport);
   const params = useLocalSearchParams<{
     facilityId?: string;
     facilityName?: string;
@@ -29,10 +35,21 @@ export default function EmergencyDetailScreen() {
   const [message, setMessage] = useState<string | null>(null);
 
   const openCamera = useCallback(async () => {
+    if (Platform.OS === "web") {
+      setMessage("Kamera langsung hanya tersedia di perangkat iOS/Android.");
+      return;
+    }
+
     if (!cameraPermission?.granted) {
       const result = await requestCameraPermission();
       if (!result.granted) {
-        setMessage("Izin kamera ditolak. Foto bukti bersifat opsional.");
+        const deniedMessage = result.canAskAgain
+          ? "Izin kamera ditolak. Foto bukti bersifat opsional."
+          : "Izin kamera ditolak permanen. Buka Pengaturan perangkat untuk mengaktifkan kamera.";
+        setMessage(deniedMessage);
+        if (!result.canAskAgain) {
+          promptOpenSettings("Izin Kamera Diperlukan", deniedMessage);
+        }
         return;
       }
     }
@@ -50,6 +67,10 @@ export default function EmergencyDetailScreen() {
         quality: 0.7,
         base64: false,
       });
+      if (!picture?.uri) {
+        setMessage("Kamera tidak mengembalikan gambar.");
+        return;
+      }
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
       const savedUri = await saveEmergencyPhoto(
         picture.uri,
@@ -57,7 +78,7 @@ export default function EmergencyDetailScreen() {
       );
       setPhotoUri(savedUri);
       setCameraOpen(false);
-      setMessage("Foto disimpan ke documentDirectory.");
+      setMessage("Foto disimpan aman ke documentDirectory sandbox.");
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Gagal menyimpan foto.",
@@ -70,22 +91,32 @@ export default function EmergencyDetailScreen() {
       const createdAt = new Date().toISOString();
       const latitude = params.latitude ? Number(params.latitude) : null;
       const longitude = params.longitude ? Number(params.longitude) : null;
-      await saveEmergencyReport({
+      const entry = await saveEmergencyReport({
         facilityId: params.facilityId ?? "unknown",
         facilityName: params.facilityName ?? "Fasilitas Darurat",
-        note,
-        latitude: Number.isFinite(latitude) ? latitude : null,
-        longitude: Number.isFinite(longitude) ? longitude : null,
+        note: note.trim(),
+        latitude: latitude !== null && Number.isFinite(latitude) ? latitude : null,
+        longitude:
+          longitude !== null && Number.isFinite(longitude) ? longitude : null,
         photoUri,
         createdAt,
       });
-      setMessage("Laporan tersimpan offline.");
+      addReport(entry);
+      setMessage("Laporan tersimpan offline di perangkat.");
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Gagal menyimpan laporan.",
       );
     }
-  }, [note, params.facilityId, params.facilityName, params.latitude, params.longitude, photoUri]);
+  }, [
+    addReport,
+    note,
+    params.facilityId,
+    params.facilityName,
+    params.latitude,
+    params.longitude,
+    photoUri,
+  ]);
 
   if (cameraOpen) {
     return (
@@ -95,7 +126,9 @@ export default function EmergencyDetailScreen() {
           style={styles.camera}
           facing="back"
           onCameraReady={() => setCameraReady(true)}
-          onMountError={(event) => setMessage(event.message || "Kamera gagal dimuat")}
+          onMountError={(event) =>
+            setMessage(event.message || "Kamera gagal dimuat")
+          }
         />
         <View style={styles.cameraActions}>
           <Button title="Ambil Foto" onPress={() => void takePhoto()} />
@@ -110,28 +143,46 @@ export default function EmergencyDetailScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Laporkan Kondisi Darurat</Text>
-      <Text style={styles.label}>
-        Fasilitas: {params.facilityName ?? params.facilityId ?? "-"}
-      </Text>
-      <TextInput
-        style={styles.input}
-        value={note}
-        onChangeText={setNote}
-        placeholder="Tambahkan catatan kondisi korban..."
-        multiline
-      />
-      <Button title="Tambah Foto Bukti" onPress={() => void openCamera()} />
-      {photoUri ? <Text style={styles.success}>Foto bukti tersimpan.</Text> : null}
-      <Button title="Simpan Laporan Offline" onPress={() => void saveReport()} />
-      {message ? <Text style={styles.message}>{message}</Text> : null}
-      <Button title="Kembali" onPress={() => router.back()} />
-    </ScrollView>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.title}>Laporkan Kondisi Darurat</Text>
+        <Text style={styles.label}>
+          Fasilitas: {params.facilityName ?? params.facilityId ?? "-"}
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={note}
+          onChangeText={setNote}
+          placeholder="Tambahkan catatan kondisi korban..."
+          placeholderTextColor="#64748b"
+          multiline
+        />
+        <Button title="Tambah Foto Bukti" onPress={() => void openCamera()} />
+        {photoUri ? (
+          <View style={styles.previewBox}>
+            <Image source={{ uri: photoUri }} style={styles.preview} />
+            <Text style={styles.success}>Foto bukti tersimpan.</Text>
+          </View>
+        ) : null}
+        <Button
+          title="Simpan Laporan Offline"
+          onPress={() => void saveReport()}
+        />
+        {message ? <Text style={styles.message}>{message}</Text> : null}
+        <Button title="Kembali" onPress={() => router.back()} />
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   container: { flexGrow: 1, gap: 12, padding: 16 },
   title: { fontSize: 22, fontWeight: "800", color: "#0f172a" },
   label: { color: "#475569" },
@@ -140,10 +191,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#cbd5e1",
     borderRadius: 8,
-    backgroundColor: "#fff",
+    backgroundColor: "#ffffff",
+    color: "#0f172a",
     padding: 12,
     textAlignVertical: "top",
   },
+  previewBox: { gap: 6 },
+  preview: { width: 120, height: 120, borderRadius: 10 },
   success: { color: "#15803d", fontWeight: "700" },
   message: { color: "#334155" },
   cameraContainer: { flex: 1 },

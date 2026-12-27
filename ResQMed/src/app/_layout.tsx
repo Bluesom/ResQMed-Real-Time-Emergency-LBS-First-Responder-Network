@@ -18,7 +18,7 @@ export default function RootLayout() {
       />
       <Stack.Screen
         name="privacy-storage"
-        options={{ title: "Privasi & Penyimpanan" }}
+        options={{ title: "Privasi & Kontak Darurat" }}
       />
     </Stack>
   );

@@ -8,7 +8,17 @@
     "scheme": "resqmed",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.resqmed.emergency",
+      "supportsTablet": true,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": ["tel", "sms"],
+        "UIBackgroundModes": ["location", "fetch"],
+        "NSLocationWhenInUseUsageDescription": "ResQMed membutuhkan lokasi Anda untuk menampilkan rumah sakit dan ambulans terdekat.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Izinkan ResQMed melacak lokasi darurat di latar belakang saat fitur Siaga Darurat diaktifkan.",
+        "NSCameraUsageDescription": "ResQMed menggunakan kamera saat Anda melampirkan foto kondisi darurat.",
+        "NSPhotoLibraryUsageDescription": "ResQMed mengakses galeri hanya saat Anda memilih foto medis."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +29,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_BACKGROUND_LOCATION",
@@ -45,23 +55,32 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Izinkan ResQMed membuka kamera untuk mengambil foto bukti kondisi darurat.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "Izinkan ResQMed mengambil foto medis saat Anda memilih fitur foto.",
-          "photosPermission": "Izinkan ResQMed mengakses foto yang Anda pilih."
+          "photosPermission": "Izinkan ResQMed mengakses foto yang Anda pilih.",
+          "microphonePermission": false
         }
       ],
       [
         "expo-secure-store",
         {
-          "configureAndroidBackup": true,
+          "configureAndroidBackup": false,
           "faceIDPermission": "Izinkan ResQMed mengakses catatan medis aman."
         }
       ],
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Izinkan ResQMed melacak lokasi darurat bahkan saat aplikasi dipindahkan ke latar belakang.",
+          "locationWhenInUsePermission": "Izinkan ResQMed mengakses lokasi Anda untuk mencari rumah sakit dan ambulans terdekat.",
+          "locationAlwaysAndWhenInUsePermission": "Izinkan ResQMed melacak lokasi darurat di latar belakang saat fitur Siaga Darurat diaktifkan.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true
         }

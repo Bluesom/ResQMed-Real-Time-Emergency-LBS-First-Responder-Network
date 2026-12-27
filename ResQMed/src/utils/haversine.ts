@@ -15,31 +15,33 @@ const DEFAULT_EARTH_RADIUS_METERS = 6_371_008.8;
 
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
 
+const isValidCoordinate = ({ latitude, longitude }: Coordinates): boolean =>
+  Number.isFinite(latitude) &&
+  Number.isFinite(longitude) &&
+  latitude >= -90 &&
+  latitude <= 90 &&
+  longitude >= -180 &&
+  longitude <= 180;
+
 /**
  * Menghitung jarak great-circle antara dua koordinat dalam meter
  * menggunakan formula Haversine.
- *
- * Formula:
- * a = sin²(Δφ / 2) + cos φ1 * cos φ2 * sin²(Δλ / 2)
- * c = 2 * atan2(√a, √(1 - a))
- * d = R * c
  */
 export function haversineDistanceMeters(
   origin: Coordinates,
   destination: Coordinates,
   options: HaversineOptions = {},
 ): number {
-  const isValidCoordinate = ({ latitude, longitude }: Coordinates) =>
-    Number.isFinite(latitude) && Number.isFinite(longitude) &&
-    latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
   if (!isValidCoordinate(origin) || !isValidCoordinate(destination)) {
     return Number.NaN;
   }
-  const earthRadius = options.earthRadiusMeters ?? DEFAULT_EARTH_RADIUS_METERS;
 
-  const latitudeDifference = toRadians(
-    destination.latitude - origin.latitude,
-  );
+  const earthRadius = options.earthRadiusMeters ?? DEFAULT_EARTH_RADIUS_METERS;
+  if (!Number.isFinite(earthRadius) || earthRadius <= 0) {
+    return Number.NaN;
+  }
+
+  const latitudeDifference = toRadians(destination.latitude - origin.latitude);
   const longitudeDifference = toRadians(
     destination.longitude - origin.longitude,
   );
@@ -54,7 +56,8 @@ export function haversineDistanceMeters(
       Math.sin(longitudeDifference / 2) ** 2;
 
   const clampedA = Math.min(1, Math.max(0, a));
-  const centralAngle = 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA));
+  const centralAngle =
+    2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA));
 
   return earthRadius * centralAngle;
 }

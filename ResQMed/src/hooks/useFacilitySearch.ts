@@ -1,28 +1,74 @@
-import { useEffect, useMemo, useState } from "react";
-import { catchError, debounceTime, distinctUntilChanged, map, of, startWith, Subject, switchMap } from "rxjs";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  BehaviorSubject,
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  map,
+  of,
+  switchMap,
+} from "rxjs";
+
+import { useResQMedStore } from "../store/useResQMedStore";
 import type { EmergencyFacility } from "../types/emergency";
 
+/**
+ * Pencarian fasilitas reaktif berbasis RxJS (debounceTime, distinctUntilChanged, switchMap)
+ * yang digabungkan dengan filter tipe fasilitas dari Zustand UDF store.
+ */
 export function useFacilitySearch(facilities: readonly EmergencyFacility[]) {
-  const [query, setQuery] = useState("");
-  const [filteredFacilities, setFilteredFacilities] = useState<readonly EmergencyFacility[]>(facilities);
-  const querySubject = useMemo(() => new Subject<string>(), []);
+  const query = useResQMedStore((state) => state.searchQuery);
+  const setQuery = useResQMedStore((state) => state.setSearchQuery);
+  const typeFilter = useResQMedStore((state) => state.facilityTypeFilter);
+  const setTypeFilter = useResQMedStore((state) => state.setFacilityTypeFilter);
+  const [normalizedQuery, setNormalizedQuery] = useState(() =>
+    query.trim().toLocaleLowerCase(),
+  );
+  const querySubjectRef = useRef<BehaviorSubject<string> | null>(null);
 
   useEffect(() => {
-    const subscription = querySubject.pipe(
-      startWith(query),
-      map((value) => value.trim().toLocaleLowerCase()),
-      debounceTime(250),
-      distinctUntilChanged(),
-      switchMap((normalizedQuery) => of(facilities.filter((facility) =>
-        `${facility.name} ${facility.address} ${facility.type}`.toLocaleLowerCase().includes(normalizedQuery),
-      )).pipe(catchError(() => of([] as EmergencyFacility[])))),
-    ).subscribe(setFilteredFacilities);
-    return () => subscription.unsubscribe();
-  }, [facilities, query, querySubject]);
+    const subject = new BehaviorSubject<string>(
+      useResQMedStore.getState().searchQuery,
+    );
+    querySubjectRef.current = subject;
+
+    const subscription = subject
+      .pipe(
+        map((value) => value.trim().toLocaleLowerCase()),
+        debounceTime(250),
+        distinctUntilChanged(),
+        switchMap((term) => of(term).pipe(catchError(() => of("")))),
+      )
+      .subscribe(setNormalizedQuery);
+
+    return () => {
+      subscription.unsubscribe();
+      subject.complete();
+      querySubjectRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
-    querySubject.next(query);
-  }, [query, querySubject]);
+    querySubjectRef.current?.next(query);
+  }, [query]);
 
-  return { query, setQuery, filteredFacilities };
+  const filteredFacilities = useMemo<readonly EmergencyFacility[]>(() => {
+    return facilities.filter((facility) => {
+      if (typeFilter !== "all" && facility.type !== typeFilter) {
+        return false;
+      }
+      if (!normalizedQuery) return true;
+      return `${facility.name} ${facility.address} ${facility.type}`
+        .toLocaleLowerCase()
+        .includes(normalizedQuery);
+    });
+  }, [facilities, normalizedQuery, typeFilter]);
+
+  return {
+    query,
+    setQuery,
+    typeFilter,
+    setTypeFilter,
+    filteredFacilities,
+  };
 }
