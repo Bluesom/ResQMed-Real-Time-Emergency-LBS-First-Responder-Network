@@ -8,6 +8,7 @@ export type { MedicalProfile };
 export const MEDICAL_PROFILE_KEY = "resqmed.medical-profile";
 export const MEDICAL_NOTE_KEY = "resqmed.medical-note";
 export const EMERGENCY_CONTACTS_KEY = "resqmed.emergency-contacts";
+export const ONBOARDING_COMPLETED_KEY = "resqmed.onboarding-completed";
 
 const isNativeSecureStoreSupported =
   Platform.OS === "ios" || Platform.OS === "android";
@@ -164,6 +165,25 @@ export async function loadMedicalProfile(): Promise<{
 
 export async function clearMedicalProfile(): Promise<void> {
   await deleteSensitiveValue(MEDICAL_PROFILE_KEY);
+}
+
+export async function isOnboardingCompleted(): Promise<boolean> {
+  if (!isNativeSecureStoreSupported) {
+    return true;
+  }
+  try {
+    const value = await readSensitiveValue(ONBOARDING_COMPLETED_KEY);
+    return value === "true";
+  } catch {
+    return false;
+  }
+}
+
+export async function markOnboardingCompleted(): Promise<void> {
+  if (!isNativeSecureStoreSupported) {
+    return;
+  }
+  await saveSensitiveValue(ONBOARDING_COMPLETED_KEY, "true");
 }
 
 export async function savePersonalEmergencyContacts(

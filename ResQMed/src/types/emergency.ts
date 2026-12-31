@@ -8,6 +8,8 @@ export type EmergencyFacility = {
   phone: string;
   latitude: number;
   longitude: number;
+  is_available?: boolean;
+  updated_at?: string;
 };
 
 export type EmergencyFacilityWithDistance = EmergencyFacility &
@@ -94,6 +96,8 @@ export function isEmergencyFacility(value: unknown): value is EmergencyFacility 
     isValidCoordinate({
       latitude: candidate.latitude,
       longitude: candidate.longitude,
-    })
+    }) &&
+    (candidate.is_available === undefined ||
+      typeof candidate.is_available === "boolean")
   );
 }

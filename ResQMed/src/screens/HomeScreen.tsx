@@ -4,10 +4,12 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -19,13 +21,17 @@ import { ActionButton } from "../components/ActionButton";
 import { EmergencyMap } from "../components/EmergencyMap";
 import { FacilitySkeleton } from "../components/FacilitySkeleton";
 import { PanicButton } from "../components/PanicButton";
+import { PermissionOnboardingModal } from "../components/PermissionOnboardingModal";
 import { LOCAL_FACILITIES } from "../constants/emergency";
 import { useFacilityFeed } from "../hooks/useFacilityFeed";
 import { useFacilitySearch } from "../hooks/useFacilitySearch";
 import { useLocationTracking } from "../hooks/useLocationTracking";
 import { initializeBackgroundSync } from "../services/backgroundTasks";
 import { listEmergencyMediaAsync, saveEmergencyPhoto } from "../services/localFiles";
+import { sendGeofenceNotification } from "../services/notifications";
 import {
+  isOnboardingCompleted,
+  markOnboardingCompleted,
   MEDICAL_NOTE_KEY,
   readSensitiveValue,
   saveSensitiveValue,
@@ -39,6 +45,7 @@ import {
   evaluateGeofences,
   findNewlyEnteredGeofences,
 } from "../utils/geofence";
+import { triggerGeofenceHaptic } from "../utils/haptics";
 import {
   findNearestLocation,
   formatDistance,
@@ -57,12 +64,27 @@ const FACILITY_FILTERS: readonly { key: FacilityTypeFilter; label: string }[] = 
 ];
 
 export default function HomeScreen() {
+  const isDark = useColorScheme() === "dark";
   const { width, height, fontScale } = useWindowDimensions();
   const isLandscape = width > height;
   const compactWidth = width < 380;
   const panelWidth = Math.min(width * 0.44, 410);
   const panelHeight = Math.min(height * 0.52, 460);
   const router = useRouter();
+  const [panelExpanded, setPanelExpanded] = useState(true);
+  const [onboardingVisible, setOnboardingVisible] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void isOnboardingCompleted().then((completed) => {
+      if (active && !completed) {
+        setOnboardingVisible(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Precision selectors dari Zustand UDF store.
   const selectedFacilityId = useResQMedStore(
@@ -214,9 +236,12 @@ export default function HomeScreen() {
 
     if (newlyEntered.length > 0) {
       const first = newlyEntered[0];
+      const distText = formatDistance(first.distanceMeters);
+      triggerGeofenceHaptic();
       setGeofenceAlertText(
-        `Masuk area geofence: ${first.facility.name} (${formatDistance(first.distanceMeters)})`,
+        `Masuk area geofence: ${first.facility.name} (${distText})`,
       );
+      void sendGeofenceNotification(first.facility.name, distText);
     } else if (nextIds.length === 0) {
       setGeofenceAlertText(null);
     }
@@ -321,9 +346,18 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView
-      style={styles.safeArea}
+      style={[styles.safeArea, isDark && styles.safeAreaDark]}
       edges={["top", "right", "bottom", "left"]}
     >
+      <PermissionOnboardingModal
+        visible={onboardingVisible}
+        onContinue={() => {
+          setOnboardingVisible(false);
+          void markOnboardingCompleted().catch(() => {
+            // Abaikan error penyimpanan status onboarding.
+          });
+        }}
+      />
       <KeyboardAvoidingView
         style={styles.keyboardAvoiding}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -335,19 +369,42 @@ export default function HomeScreen() {
             { flexDirection: isLandscape ? "row" : "column" },
           ]}
         >
-          <ScrollView
+          <View
             style={[
               styles.controlPanel,
-              isLandscape ? { width: panelWidth } : { height: panelHeight },
+              isDark && styles.controlPanelDark,
+              isLandscape
+                ? { width: panelExpanded ? panelWidth : 108 }
+                : { height: panelExpanded ? panelHeight : 52 },
             ]}
-            contentContainerStyle={[
-              styles.controlContent,
-              { padding: compactWidth ? 12 : 16 },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            showsVerticalScrollIndicator={false}
           >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                panelExpanded ? "Perkecil panel kontrol" : "Buka panel kontrol"
+              }
+              onPress={() => setPanelExpanded((prev) => !prev)}
+              style={[styles.sheetHandleRow, isDark && styles.sheetHandleDark]}
+            >
+              <View style={styles.sheetGrip} />
+              <Text style={[styles.sheetLabel, isDark && styles.textDark]}>
+                {panelExpanded ? "Sembunyikan Panel" : "Buka Panel Kontrol"}
+              </Text>
+            </Pressable>
+
+            {panelExpanded ? (
+              <ScrollView
+                style={styles.flex}
+                contentContainerStyle={[
+                  styles.controlContent,
+                  { padding: compactWidth ? 12 : 16 },
+                ]}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode={
+                  Platform.OS === "ios" ? "interactive" : "on-drag"
+                }
+                showsVerticalScrollIndicator={false}
+              >
             <View style={styles.header}>
               <View style={styles.headerRow}>
                 <View style={styles.headerText}>
@@ -363,6 +420,11 @@ export default function HomeScreen() {
                     Smart Health & Emergency Response System
                   </Text>
                 </View>
+                <ActionButton
+                  label="P3K"
+                  onPress={() => router.push("/first-aid")}
+                  containerStyle={styles.headerMiniButton}
+                />
                 <ActionButton
                   label="Privasi"
                   onPress={() => router.push("/privacy-storage")}
@@ -593,7 +655,9 @@ export default function HomeScreen() {
                 {milestoneError}
               </Text>
             ) : null}
-          </ScrollView>
+              </ScrollView>
+            ) : null}
+          </View>
 
           <View
             style={[styles.mapContainer, !isLandscape && styles.portraitMap]}
@@ -613,14 +677,49 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   safeArea: { flex: 1, backgroundColor: "#f8fafc" },
+  safeAreaDark: { backgroundColor: "#020617" },
   keyboardAvoiding: { flex: 1 },
   layout: { flex: 1, gap: 8, paddingHorizontal: 8, paddingBottom: 8 },
-  controlPanel: { flexShrink: 1, backgroundColor: "#ffffff", borderRadius: 16 },
+  controlPanel: {
+    flexShrink: 1,
+    backgroundColor: "#ffffff",
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  controlPanelDark: { backgroundColor: "#0f172a" },
+  sheetHandleRow: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#cbd5e1",
+    gap: 4,
+  },
+  sheetHandleDark: {
+    borderBottomColor: "#334155",
+  },
+  sheetGrip: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#94a3b8",
+  },
+  sheetLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#475569",
+  },
+  textDark: {
+    color: "#f8fafc",
+  },
   controlContent: { gap: 10 },
   header: { gap: 3 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   headerText: { flex: 1 },
+  headerMiniButton: { minWidth: 56 },
   privacyButton: { minWidth: 82 },
   title: { fontWeight: "800", color: "#0f172a" },
   subtitle: { fontSize: 13, color: "#64748b" },

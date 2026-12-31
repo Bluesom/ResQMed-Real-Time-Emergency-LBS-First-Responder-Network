@@ -1,84 +1,81 @@
-# Welcome to your Expo app 👋
+# ResQMed — Smart Health & Emergency Response System (SDG 3)
 
-## Milestone 3: realtime facilities and offline search
+Aplikasi tanggap darurat medis berbasis **Location-Based Services (LBS)** yang menghubungkan masyarakat dalam kondisi darurat dengan rumah sakit dan unit ambulans terdekat secara real-time maupun offline-first.
 
-- Facility search uses an RxJS pipeline with `debounceTime(250)`, `distinctUntilChanged`, and `switchMap`; its subscription is cleaned up when the screen/feed changes.
-- Facility updates use Supabase Postgres Changes. Copy `.env.example` to `.env` and set the Supabase project URL and publishable/anon key. Never commit `.env` or a service-role key.
-- The app listens to the public `facilities` table. Each record contains `id`, `name`, `type` (`hospital` or `ambulance`), `address`, `phone`, `latitude`, and `longitude`.
-- Create the table and enable read-only access for public facility data in the Supabase SQL editor:
+---
 
-  ```sql
-  create table public.facilities (
-    id text primary key,
-    name text not null,
-    type text not null check (type in ('hospital', 'ambulance')),
-    address text not null,
-    phone text not null,
-    latitude double precision not null check (latitude between -90 and 90),
-    longitude double precision not null check (longitude between -180 and 180)
-  );
-  alter table public.facilities enable row level security;
-  grant select on public.facilities to anon, authenticated;
-  create policy "Public can read facility locations" on public.facilities
-    for select to anon, authenticated using (true);
-  alter publication supabase_realtime add table public.facilities;
-  ```
+## Fitur Utama
 
-- Do not add public insert/update/delete policies. The anon key is intended for client apps, but access must still be controlled by RLS. Do not store patient or medical-record data in this public table.
-- Without Supabase configuration or while the connection is unavailable, the map uses bundled local facilities and shows an offline status.
-- After changing `.env`, restart Expo with a cleared bundler cache so the public variables are picked up.
+- **Peta Interaktif & LBS (M1):** Apple Maps di iOS (`react-native-maps`), `expo-location` dengan `distanceInterval` adaptif (`50 m / 15 m / 5 m`), formula **Haversine** tervalidasi, serta **Geofencing** (`1 / 1.5 / 3 km`) dengan lingkaran visual & notifikasi lokal (`expo-notifications`).
+- **One-Tap Panic Button & Navigasi Cepat:** Panggilan darurat `tel:118`, berbagi koordinat GPS (`Share.share`), *haptics feedback* (`expo-haptics`), dan handoff navigasi rute (**Arahkan di Maps**).
+- **Offline-First & Keamanan (M2):** Penyimpanan profil medis/NIK terenkripsi hardware (`expo-secure-store` dengan `WHEN_UNLOCKED_THIS_DEVICE_ONLY`), proteksi biometrik opsional (`expo-local-authentication`), **Kartu Medis Darurat** kontras tinggi, **Offline-First Emergency Contacts** (`118`, `112`, `119`, PMI, IGD RSSA + kontak pribadi), dan Scoped Storage (`expo-file-system` `documentDirectory`) dengan sanitasi *path traversal*.
+- **Real-Time & Background Pipeline (M3):** Pencarian reaktif **RxJS** (`debounceTime(250)`, `distinctUntilChanged`, `switchMap`), sinkronisasi real-time **Supabase Postgres Changes** dengan status operasional (`is_available`), filter tipe fasilitas (`Semua / Rumah Sakit / Ambulans`), antrean sinkronisasi laporan offline (`syncStatus`), dan fallback berjenjang **Realtime → Cache Lokal → Data Bawaan**.
+- **UI Responsif & Performa (M4):** Tata letak Flexbox + `useWindowDimensions` (portrait/landscape), **Bottom Sheet** *collapsible*, **Dark Mode** penuh, animasi `react-native-reanimated` (`useReducedMotion`), `KeyboardAvoidingView`, `SafeAreaView`, `FacilitySkeleton`, dan modal onboarding izin 1 layar.
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+---
 
-## Get started
+## Arsitektur Sistem (Zustand UDF)
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+src/
+├── app/                     # Rute Expo Router (_layout, (tabs), emergency-detail, privacy-storage)
+├── components/              # Komponen UI deklaratif (EmergencyMap, PanicButton, EmergencyMedicalCard, ActionButton, FacilitySkeleton, PermissionOnboardingModal)
+├── constants/               # Data fasilitas bawaan Malang & kontak darurat offline
+├── hooks/                   # Custom hooks (useLocationTracking, useFacilityFeed, useFacilitySearch)
+├── screens/                 # HomeScreen.tsx
+├── services/                # secureStorage.ts, localFiles.ts, facilityRealtime.ts, reportSync.ts, backgroundTasks.ts, notifications.ts
+├── store/                   # useResQMedStore.ts (Single Source of Truth Zustand UDF)
+├── tasks/                   # background.ts (TaskManager location & sync tasks)
+├── types/                   # emergency.ts (TypeScript strict types & validators)
+├── utils/                   # haversine.ts, geofence.ts, permissions.ts, biometrics.ts, haptics.ts
+└── __tests__/               # Unit & UI Integration tests (Jest)
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+---
 
-### Other setup steps
+## Instalasi & Menjalankan Proyek
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+1. **Install dependencies:**
+   ```bash
+   cd ResQMed
+   npm install
+   ```
+2. **Siapkan environment variable:**
+   Salin `.env.example` menjadi `.env` lalu isi:
+   ```env
+   EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=your-supabase-publishable-or-anon-key
+   ```
+   *(Testing iOS menggunakan Apple Maps bawaan sehingga **tidak memerlukan** `GOOGLE_MAPS_ANDROID_API_KEY`. Konfigurasi Android Google Maps API key cukup ditambahkan nanti saat build standalone APK Android via EAS Secrets.)*
+3. **Setup Database Supabase:**
+   Jalankan `supabase/migrations/001_resqmed_schema.sql` dan `supabase/seed.sql` di **Supabase SQL Editor**.
+4. **Jalankan aplikasi:**
+   ```bash
+   npx expo start --clear
+   ```
 
-## Learn more
+---
 
-To learn more about developing your project with Expo, look at the following resources:
+## Pengujian & Kualitas Kode
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npm test          # Menjalankan Jest unit & UI integration tests
+npx expo lint     # Static analysis ESLint
+```
 
-## Join the community
+---
 
-Join our community of developers creating universal apps.
+## Pembagian Peran Anggota Kelompok
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+| Peran | Tanggung Jawab Utama |
+| --- | --- |
+| **Anggota 1 — Lead System Architect & Security Engineer** | Arsitektur Zustand UDF, `expo-secure-store`, biometrik, Architect's Audit Protocol, `eas.json`. |
+| **Anggota 2 — Lead Frontend & Performance Specialist** | UI deklaratif, Dark Mode, bottom sheet, 16ms Mandate (`React.memo`/`useMemo`/`useCallback`), Reanimated, aksesibilitas. |
+| **Anggota 3 — Lead Hardware & Spatial/Network Engineer** | `react-native-maps`, `expo-location`, Haversine & geofencing, Scoped Storage (`expo-file-system`), RxJS & Supabase Realtime/background sync. |
+
+---
+
+## Dokumentasi Pendukung
+
+- [Architect's Audit Protocol & AIK Checklist](docs/ARCHITECT_AUDIT.md)
+- [Laporan Tugas Besar (Bab I – V)](docs/LAPORAN_TUGAS_BESAR.md)

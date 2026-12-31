@@ -48,7 +48,7 @@ export function observeFacilities(): Observable<FacilityUpdate> {
         try {
           const { data, error } = await supabase
             .from("facilities")
-            .select("id,name,type,address,phone,latitude,longitude");
+            .select("*");
           if (stopped) return;
           if (error) {
             console.warn("Supabase facilities query failed:", error.message);
@@ -57,7 +57,9 @@ export function observeFacilities(): Observable<FacilityUpdate> {
           }
           receivedSnapshot = true;
           clearTimeout(initialTimeout);
-          const valid = (data ?? []).filter(isEmergencyFacility);
+          const valid = (data ?? [])
+            .filter(isEmergencyFacility)
+            .filter((facility) => facility.is_available !== false);
           subscriber.next({ type: "live", facilities: valid });
         } catch (queryError) {
           if (stopped) return;

@@ -7,6 +7,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import type { Coordinates } from "../utils/haversine";
+import { triggerPanicHaptic } from "../utils/haptics";
 import { dialEmergencyNumber } from "../utils/permissions";
 
 type PanicButtonProps = {
@@ -27,6 +28,7 @@ function PanicButtonBase({
   }));
 
   const handlePanicCall = useCallback(async () => {
+    triggerPanicHaptic();
     const result = await dialEmergencyNumber("118");
     if (!result.ok && result.error) {
       Alert.alert("Panggilan Darurat 118", result.error);

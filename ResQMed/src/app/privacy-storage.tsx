@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from "react-native";
 
@@ -21,6 +22,7 @@ import {
   formatReportForSharing,
   listEmergencyReportsAsync,
 } from "@/services/localFiles";
+import { syncPendingReports } from "@/services/reportSync";
 import {
   clearMedicalProfile,
   loadMedicalProfile,
@@ -37,9 +39,13 @@ import { authenticateForMedicalAccess } from "@/utils/biometrics";
 import { dialEmergencyNumber } from "@/utils/permissions";
 
 export default function PrivacyStorageScreen() {
+  const isDark = useColorScheme() === "dark";
   const reports = useResQMedStore((state) => state.reports);
   const setReports = useResQMedStore((state) => state.setReports);
   const removeReport = useResQMedStore((state) => state.removeReport);
+  const updateReportSyncStatus = useResQMedStore(
+    (state) => state.updateReportSyncStatus,
+  );
   const personalContacts = useResQMedStore((state) => state.personalContacts);
   const setPersonalContacts = useResQMedStore(
     (state) => state.setPersonalContacts,
@@ -61,6 +67,7 @@ export default function PrivacyStorageScreen() {
   const [contactPhone, setContactPhone] = useState("");
   const [medicalNote, setMedicalNote] = useState<string | null>(null);
   const [profileUnlocked, setProfileUnlocked] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [loadingReports, setLoadingReports] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -261,6 +268,25 @@ export default function PrivacyStorageScreen() {
     }
   }, []);
 
+  const handleSyncReports = useCallback(async () => {
+    setSyncing(true);
+    try {
+      const result = await syncPendingReports(reports);
+      for (const fileName of result.syncedFileNames) {
+        updateReportSyncStatus(fileName, "synced");
+      }
+      setMessage(result.message);
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Gagal menyinkronkan laporan.",
+      );
+    } finally {
+      setSyncing(false);
+    }
+  }, [reports, updateReportSyncStatus]);
+
   const handleDeleteReport = useCallback(
     async (fileName: string) => {
       try {
@@ -278,7 +304,7 @@ export default function PrivacyStorageScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.flex}
+      style={[styles.flex, isDark && styles.containerDark]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
@@ -410,10 +436,21 @@ export default function PrivacyStorageScreen() {
           </View>
         ))}
 
-        <Text style={styles.title}>Laporan Offline</Text>
-        <Text style={styles.description}>
+        <Text style={[styles.title, isDark && styles.textDark]}>Laporan Offline</Text>
+        <Text style={[styles.description, isDark && styles.subDark]}>
           Laporan disimpan lokal di documentDirectory sandbox perangkat.
         </Text>
+        {reports.length > 0 ? (
+          <Button
+            title={
+              syncing
+                ? "Menyinkronkan…"
+                : "Sinkronkan Laporan Pending ke Supabase"
+            }
+            disabled={syncing}
+            onPress={() => void handleSyncReports()}
+          />
+        ) : null}
         {loadingReports ? (
           <ActivityIndicator size="small" color="#0f766e" />
         ) : reports.length === 0 ? (
@@ -455,6 +492,9 @@ export default function PrivacyStorageScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   container: { padding: 16, gap: 10, paddingBottom: 40 },
+  containerDark: { backgroundColor: "#020617" },
+  textDark: { color: "#f8fafc" },
+  subDark: { color: "#cbd5e1" },
   title: { fontSize: 20, fontWeight: "800", color: "#0f172a", marginTop: 8 },
   description: { color: "#475569", marginBottom: 4 },
   input: {
